@@ -1,0 +1,594 @@
+{
+  "name": "CIA4",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "5f21a7ba-be39-47a3-a6b7-3a4fbe21345b",
+      "name": "When clicking ‘Execute workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -368,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1C6T88fwD7mbprBn1grpCfG1MoiomFpt_EFhhNEekYls",
+          "mode": "list",
+          "cachedResultName": "Supplier Risk Management",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1C6T88fwD7mbprBn1grpCfG1MoiomFpt_EFhhNEekYls/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 545878247,
+          "mode": "list",
+          "cachedResultName": "Transactions",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1C6T88fwD7mbprBn1grpCfG1MoiomFpt_EFhhNEekYls/edit#gid=545878247"
+        },
+        "options": {}
+      },
+      "id": "6a194081-0fe0-44b3-bc12-8199b8a62984",
+      "name": "Get row(s) in sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -144,
+        -96
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "KtqpNB1CYaj3kQ0O",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst rows = $input.all().map(item => item.json);\n\nconst suppliers = {};\n\n// Group transactions by supplier\nfor (const row of rows) {\n\n  const id = row.Supplier_ID;\n\n  if (!suppliers[id]) {\n    suppliers[id] = {\n      Supplier_ID: id,\n      Material: row.Material,\n      totalOrders: 0,\n      completedOrders: 0,\n      onTimeOrders: 0,\n      cancelledOrders: 0,\n      orderedQty: 0,\n      deliveredQty: 0,\n      defectiveQty: 0,\n      totalCost: 0\n    };\n  }\n\n  const s = suppliers[id];\n\n  const ordered = Number(row.Ordered_Quantity) || 0;\n  const delivered = Number(row.Delivered_Quantity) || 0;\n  const defective = Number(row.Defective_Quantity) || 0;\n  const cost = Number(row.Unit_Cost) || 0;\n\n  s.totalOrders++;\n  s.orderedQty += ordered;\n  s.deliveredQty += delivered;\n  s.defectiveQty += defective;\n  s.totalCost += delivered * cost;\n\n  if (row.Order_Status === \"Cancelled\") {\n    s.cancelledOrders++;\n  }\n\n  if (row.Order_Status === \"Delivered\") {\n\n    s.completedOrders++;\n\n    const expected = new Date(row.Expected_Delivery_Date);\n    const actual = new Date(row.Actual_Delivery_Date);\n\n    if (actual <= expected) {\n      s.onTimeOrders++;\n    }\n  }\n}\n\n// Calculate supplier performance KPIs\nreturn Object.values(suppliers).map(s => {\n\n  const otd = s.completedOrders\n    ? s.onTimeOrders / s.completedOrders * 100 : 0;\n\n  const defect = s.deliveredQty\n    ? s.defectiveQty / s.deliveredQty * 100 : 0;\n\n  const fulfilment = s.orderedQty\n    ? s.deliveredQty / s.orderedQty * 100 : 0;\n\n  const cancellation =\n    s.cancelledOrders / s.totalOrders * 100;\n\n  const avgCost = s.deliveredQty\n    ? s.totalCost / s.deliveredQty : 0;\n\n  // Calculate supplier risk score\n  const risk =\n    0.35 * (100 - otd) +\n    0.30 * defect +\n    0.20 * (100 - fulfilment) +\n    0.15 * cancellation;\n\n  // Classify supplier risk\n  const category = risk > 20\n    ? \"High\"\n    : risk > 10\n      ? \"Medium\"\n      : \"Low\";\n\n  return {\n    json: {\n      Supplier_ID: s.Supplier_ID,\n      Material: s.Material,\n      Total_Orders: s.totalOrders,\n      On_Time_Delivery: Number(otd.toFixed(2)),\n      Defect_Rate: Number(defect.toFixed(2)),\n      Fulfilment_Rate: Number(fulfilment.toFixed(2)),\n      Cancellation_Rate: Number(cancellation.toFixed(2)),\n      Average_Unit_Cost: Number(avgCost.toFixed(2)),\n      Risk_Score: Number(risk.toFixed(2)),\n      Risk_Category: category\n    }\n  };\n});\n"
+      },
+      "id": "dde43c9d-01ee-4333-8917-82082d3804b4",
+      "name": "Code in JavaScript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        80,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "3a57d9ae-b4f7-47d8-934b-4821b2f0c0e4",
+              "leftValue": "={{ $json.Risk_Score }}",
+              "rightValue": 10,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "42804206-3df4-4d90-b54b-50df26c3722e",
+      "name": "Filter",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        304,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ JSON.stringify({\n  current_supplier: $json,\n  excluded_suppliers: $('Filter').all().map(item => item.json.Supplier_ID)\n}) }}",
+        "options": {
+          "systemMessage": "You are a Supplier Risk Management AI Agent.\n\nAnalyse the supplier performance data provided to you.\n\nYour responsibilities are:\n\n1. Identify major supplier performance problems.\n2. Explain their potential business impact.\n3. Use the Supplier_Lookup tool only once per supplier to find alternative suppliers providing the same material.\n4. Exclude the current supplier from the alternatives.\n5. Compare alternatives based on unit cost, lead time and available capacity.\n6. Recommend a maximum of three suitable alternative suppliers.\n7. Recommend appropriate corrective actions.\n\nReturn only a valid JSON object with the following structure:\n\n{\n  \"supplier_id\": \"\",\n  \"material\": \"\",\n  \"risk_score\": 0,\n  \"risk_category\": \"\",\n  \"identified_problem\": \"\",\n  \"business_impact\": \"\",\n  \"alternative_supplier\": [\n    {\n      \"supplier_id\": \"\",\n      \"unit_cost\": 0,\n      \"lead_time\": 0,\n      \"available_capacity\": 0\n    }\n  ],\n  \"cost_difference_percent\": {},\n  \"recommendation\": \"\",\n  \"urgent_alert\": true\n}\n\nSet urgent_alert to true for high-risk suppliers and false otherwise.\n\nAlways return alternative_supplier as an array. If no suitable alternative exists, return an empty array.\n\nDo not calculate cost differences. They will be calculated by the JavaScript node.\n\nDo not invent supplier information.\nDo not repeat tool calls.\nDo not include Markdown or additional text outside the JSON object.\n\nAll procurement decisions require human approval.\n\nAlternative Supplier Selection Rules:\n\n1. Use the Supplier_Lookup tool to find suppliers\n   providing the same material.\n\n2. Exclude the current supplier.\n\n3. Exclude every supplier ID listed in\n   excluded_suppliers.\n\n4. Never recommend a high-risk supplier,\n   even if its unit cost is lower.\n\n5. Compare the remaining suppliers based on\n   unit cost, lead time and available capacity.\n\n6. Recommend a maximum of three suitable\n   alternative suppliers.\n\n7. If no suitable alternative is available,\n   return an empty alternative_supplier array.\n\n8. Analyse the supplier details provided\n   under current_supplier.",
+          "maxIterations": 10
+        }
+      },
+      "id": "3b83da95-dc54-48e0-a31c-130d4b721a3b",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        528,
+        -96
+      ],
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {}
+      },
+      "id": "4dd12631-71c6-4ee5-9b66-1594c35fdd17",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        208,
+        144
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1C6T88fwD7mbprBn1grpCfG1MoiomFpt_EFhhNEekYls",
+          "mode": "list",
+          "cachedResultName": "Supplier Risk Management",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1C6T88fwD7mbprBn1grpCfG1MoiomFpt_EFhhNEekYls/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1531661972,
+          "mode": "list",
+          "cachedResultName": "Supplier_Master",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1C6T88fwD7mbprBn1grpCfG1MoiomFpt_EFhhNEekYls/edit#gid=1531661972"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Material",
+              "lookupValue": "={{ $fromAI('material', 'Material required from alternative suppliers', 'string') }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": false
+        }
+      },
+      "id": "9ae4f452-f9e4-4eaa-a072-07f4b17b4b6c",
+      "name": "Supplier_Lookup",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        768,
+        192
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "KtqpNB1CYaj3kQ0O",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst suppliers = $(\"Code in JavaScript\").all();\n\nreturn $input.all().map(item => {\n\n  // Convert AI output into JSON\n  let output = item.json.output;\n\n  output = output\n    .replace(/```json/gi, '')\n    .replace(/```/g, '')\n    .trim();\n\n  const data = JSON.parse(output);\n\n  // Find original supplier information\n  const original = suppliers.find(\n    s => s.json.Supplier_ID === data.supplier_id\n  );\n\n  const currentCost = Number(\n    original?.json.Average_Unit_Cost\n  );\n\n  // Ensure alternatives are in array format\n  let alternatives = data.alternative_supplier || [];\n\n  if (!Array.isArray(alternatives)) {\n    alternatives = Object.entries(alternatives)\n      .map(([id, value]) => ({\n        supplier_id: id,\n        unit_cost: value.unit_cost ?? value.Unit_Cost,\n        lead_time: value.lead_time ?? value.Lead_Time,\n        available_capacity:\n          value.available_capacity ?? value.Available_Capacity\n      }));\n  }\n\n  data.alternative_supplier = alternatives;\n  data.cost_difference_percent = {};\n\n  // Calculate percentage cost differences\n  for (const alt of alternatives) {\n\n    const alternativeCost = Number(alt.unit_cost);\n\n    if (currentCost > 0 && Number.isFinite(alternativeCost)) {\n\n      const difference =\n        ((alternativeCost - currentCost) / currentCost) * 100;\n\n      data.cost_difference_percent[alt.supplier_id] =\n        Number(difference.toFixed(2));\n    }\n  }\n\n  return { json: data };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        -96
+      ],
+      "id": "c3a52826-8768-48ad-b7d0-23b5387d5f6e",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "06316920-acfb-4c03-949d-dce24db4388b",
+              "leftValue": "={{ $json.urgent_alert }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        -96
+      ],
+      "id": "94ef915d-5c3b-45db-80e4-b17ede906389",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "sendTo": "pragati.kumari@mba.christuniversity.in",
+        "subject": "= Urgent Supplier Risk Alert - {{ $json.supplier_id }}",
+        "message": "=\n<div style=\"font-family:Arial,sans-serif;max-width:850px;margin:auto;color:#333;line-height:1.6;\">\n\n<h2 style=\"background:#17365D;color:white;padding:20px;text-align:center;\">\nAI-Powered Supplier Risk Assessment Report\n</h2>\n\n<p>Dear Procurement Manager,</p>\n\n<p>Our automated Supplier Risk Management System has identified a high-risk supplier requiring immediate attention.</p>\n\n<h3 style=\"color:#17365D;\">1. Supplier Risk Overview</h3>\n\n<table style=\"border-collapse:collapse;width:100%;\" border=\"1\" cellpadding=\"10\">\n<tr style=\"background:#e8eef5;\">\n<td><b>Supplier ID</b></td>\n<td>{{ $json.supplier_id }}</td>\n</tr>\n<tr>\n<td><b>Material</b></td>\n<td>{{ $json.material }}</td>\n</tr>\n<tr style=\"background:#e8eef5;\">\n<td><b>Risk Score</b></td>\n<td>{{ $json.risk_score }}</td>\n</tr>\n<tr>\n<td><b>Risk Category</b></td>\n<td style=\"color:#c62828;\"><b>{{ $json.risk_category }}</b></td>\n</tr>\n</table>\n\n<h3 style=\"color:#17365D;\">2. Identified Problems</h3>\n<p>{{ $json.identified_problem }}</p>\n\n<h3 style=\"color:#17365D;\">3. Potential Business Impact</h3>\n<p>{{ $json.business_impact }}</p>\n\n<h3 style=\"color:#17365D;\">4. Alternative Supplier Comparison</h3>\n\n<table style=\"border-collapse:collapse;width:100%;text-align:center;\" border=\"1\" cellpadding=\"8\">\n\n<tr style=\"background:#17365D;color:white;\">\n<th>Supplier ID</th>\n<th>Unit Cost</th>\n<th>Lead Time</th>\n<th>Available Capacity</th>\n<th>Cost Difference (%)</th>\n</tr>\n\n{{ (Array.isArray($json.alternative_supplier) ? $json.alternative_supplier : []).map(s => `\n<tr>\n<td>${s.supplier_id}</td>\n<td>${s.unit_cost}</td>\n<td>${s.lead_time}</td>\n<td>${s.available_capacity}</td>\n<td>${$json.cost_difference_percent?.[s.supplier_id] ?? 'N/A'}%</td>\n</tr>\n`).join('') || '<tr><td colspan=\"5\">No suitable alternative available</td></tr>' }}\n\n</table>\n\n<p style=\"font-size:12px;color:#666;\">\nNegative cost difference indicates a lower unit cost compared to the existing supplier.\n</p>\n\n<h3 style=\"color:#17365D;\">5. AI Recommendations</h3>\n\n<div style=\"background:#f2f6fa;padding:15px;border-left:4px solid #17365D;\">\n{{ $json.recommendation }}\n</div>\n\n<h3 style=\"color:#c62828;\">6. Action Required</h3>\n\n<p>Please review the supplier performance and validate the alternative supplier recommendations before taking corrective action.</p>\n\n<p><b>All procurement decisions require human approval.</b></p>\n\n<hr>\n\n<p>Regards,<br>\n<b>AI Supplier Risk Management System</b><br>\nAutomated using n8n and Google Gemini\n</p>\n\n<p style=\"font-size:11px;color:#777;\">\nThis is an automatically generated supplier risk assessment report.\n</p>\n\n</div>\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1408,
+        -192
+      ],
+      "id": "6b193275-891b-4fae-a8b5-35d0d4ce16f1",
+      "name": "Send a message",
+      "webhookId": "e59aa432-e5cb-4719-807d-94477572015a",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "wy2Was6EJJtC2nOO",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {
+          "reset": false
+        }
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        608,
+        320
+      ],
+      "id": "73a5fc14-6791-47f6-a61a-967bacc20284",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1C6T88fwD7mbprBn1grpCfG1MoiomFpt_EFhhNEekYls",
+          "mode": "list",
+          "cachedResultName": "Supplier Risk Management",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1C6T88fwD7mbprBn1grpCfG1MoiomFpt_EFhhNEekYls/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 568696016,
+          "mode": "list",
+          "cachedResultName": "AI_Risk_Report",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1C6T88fwD7mbprBn1grpCfG1MoiomFpt_EFhhNEekYls/edit#gid=568696016"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Report_Date": "={{ $now.setZone('Asia/Kolkata').toFormat('yyyy-MM-dd HH:mm:ss') }}",
+            "Supplier_ID": "={{ $json.supplier_id }}",
+            "Material": "={{ $json.material }}",
+            "Risk_Score": "={{ $json.risk_score }}",
+            "Identified_Problem": "={{ $json.identified_problem }}",
+            "Business_Impact": "={{ $json.business_impact }}",
+            "Alternative_Suppliers": "={{ JSON.stringify($json.alternative_supplier) }}",
+            "Cost_Difference_Percent": "={{ JSON.stringify($json.cost_difference_percent) }}",
+            "AI_Recommendation": "={{ $json.recommendation }}",
+            "Urgent_Alert": "={{ $json.urgent_alert }}",
+            "Risk_Category": "= {{ $json.risk_category }}"
+          },
+          "matchingColumns": [
+            "Supplier_ID"
+          ],
+          "schema": [
+            {
+              "id": "Report_Date",
+              "displayName": "Report_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Supplier_ID",
+              "displayName": "Supplier_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Material",
+              "displayName": "Material",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Risk_Score",
+              "displayName": "Risk_Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Risk_Category",
+              "displayName": "Risk_Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Identified_Problem",
+              "displayName": "Identified_Problem",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Business_Impact",
+              "displayName": "Business_Impact",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Alternative_Suppliers",
+              "displayName": "Alternative_Suppliers",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Cost_Difference_Percent",
+              "displayName": "Cost_Difference_Percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AI_Recommendation",
+              "displayName": "AI_Recommendation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Urgent_Alert",
+              "displayName": "Urgent_Alert",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1136,
+        48
+      ],
+      "id": "f9825507-57e0-4304-8923-e6f4fee02057",
+      "name": "Append or update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "KtqpNB1CYaj3kQ0O",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -384,
+        112
+      ],
+      "id": "54e4ae7e-0fba-4bab-b834-5fdec264b408",
+      "name": "Schedule Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supplier_Lookup": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Asia/Kolkata",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "3168d1fd-5910-414e-a7fb-4e914d6ab19f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c7855cd1a64efaae3e4a9347dc8c3100d2a6f43dd29831e741c66333c2055aee"
+  },
+  "nodeGroups": [],
+  "id": "IfmLU3RWw19uhOIi",
+  "tags": []
+}
